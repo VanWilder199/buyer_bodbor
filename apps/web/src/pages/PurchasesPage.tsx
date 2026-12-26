@@ -8,11 +8,13 @@ import type { PurchaseDtoEnriched, PurchaseStatus } from '@podbor/api';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { apiErrorMessage } from '../api/errorMessages';
+import { useSession } from '../auth/useSession';
 
 const STATUS_LABEL: Record<PurchaseStatus, string> = {
   pending: 'Ожидает оплаты',
   paid: 'Оплачено',
   failed: 'Не прошла',
+  requires_review: 'Проверяем платёж',
 };
 
 /** WEB-10 (минимальная версия): список покупок. Открытие отчёта из истории — позже. */
@@ -68,6 +70,7 @@ export function PurchasesPage() {
 }
 
 function PurchaseRow({ purchase }: { purchase: PurchaseDtoEnriched }) {
+  const { email } = useSession();
   const title = purchase.car
     ? `${purchase.car.make} ${purchase.car.model}, ${purchase.car.year}`
     : `Отчёт № ${purchase.reportId.slice(0, 8)}`;
@@ -81,19 +84,22 @@ function PurchaseRow({ purchase }: { purchase: PurchaseDtoEnriched }) {
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <span className="font-semibold">{formatByn(purchase.amountByn)}</span>
-        <PurchaseAction purchase={purchase} />
+        <PurchaseAction purchase={purchase} email={email} />
       </div>
     </div>
   );
 }
 
-function PurchaseAction({ purchase }: { purchase: PurchaseDtoEnriched }) {
+function PurchaseAction({ purchase, email }: { purchase: PurchaseDtoEnriched; email: string | null }) {
   if (purchase.status === 'paid') {
-    return (
-      <Link to={`/purchases/${purchase.id}/report`}>
-        <Button size="sm">Открыть отчёт</Button>
-      </Link>
-    );
+    if (import.meta.env.VITE_API_MOCKS === '1') {
+      return (
+        <Link to={`/purchases/${purchase.id}/report`}>
+          <Button size="sm">Открыть отчёт</Button>
+        </Link>
+      );
+    }
+    return <p className="max-w-40 text-right text-xs text-muted-foreground">{email ? 'Ссылка отправлена на email' : 'Email не указан. Обратитесь в поддержку.'}</p>;
   }
   if (purchase.status === 'failed') {
     return (
@@ -104,7 +110,5 @@ function PurchaseAction({ purchase }: { purchase: PurchaseDtoEnriched }) {
       </Link>
     );
   }
-  return (
-    <p className="text-xs text-muted-foreground">Платёж обрабатывается</p>
-  );
+  return <p className="text-xs text-muted-foreground">{purchase.status === 'requires_review' ? 'Проверяем платёж' : 'Платёж обрабатывается'}</p>;
 }

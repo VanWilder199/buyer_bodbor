@@ -3,8 +3,8 @@
  * - baseUrl = VITE_API_URL ?? '/api';
  * - на всё, кроме `/auth/**` и `/reports/view`, добавляется `Authorization: Bearer <access>`;
  * - превентивный refresh за 30 с до истечения access;
- * - 401 без `errorCode` (признак Security-фильтра) → single-flight refresh → один повтор;
- * - `INVALID_REFRESH_TOKEN` / 400 от refresh → разлогин и редирект на `/login?next=`.
+ * - 401 от Security (UNAUTHORIZED или пустой ответ) → single-flight refresh → один повтор;
+ * - 401 / 400 от refresh → разлогин и редирект на `/login?next=`.
  */
 import { ApiError, networkError, parseApiError } from '@podbor/api';
 import type { AuthResponse } from '@podbor/api';
@@ -68,7 +68,7 @@ async function refreshOnce(): Promise<boolean> {
         setTokens(tokens);
         return true;
       } catch (error) {
-        if (error instanceof ApiError && (error.errorCode === 'INVALID_REFRESH_TOKEN' || error.status === 400)) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 400)) {
           handleExpired();
         }
         return false;
@@ -97,12 +97,13 @@ function parseText(status: number, text: string): unknown {
   throw new ApiError(body.status ?? status, { errorCode: body.errorCode, fieldErrors: body.errors });
 }
 
-function hasErrorCode(text: string): boolean {
-  if (!text) return false;
+function isUnauthorized(text: string): boolean {
+  if (!text) return true;
   try {
-    return Boolean((JSON.parse(text) as { errorCode?: unknown }).errorCode);
+    const { errorCode } = JSON.parse(text) as { errorCode?: unknown };
+    return !errorCode || errorCode === 'UNAUTHORIZED';
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -127,7 +128,7 @@ async function doFetch(path: string, method: Method, body: unknown, needsAuth: b
 /** Выполнить запрос; при сетевой ошибке — `ApiError(status 0)`. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true } = options;
-  const needsAuth = auth && !(path.startsWith('/auth/') || path === '/reports/view');
+  const needsAuth = auth && !(path.startsWith('/auth/') || path.split('?')[0] === '/reports/view');
 
   if (needsAuth && needsRefresh()) {
     const ok = await refreshOnce();
@@ -139,7 +140,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   let res = await doFetch(path, method, body, needsAuth);
   let text = await res.text();
 
-  if (res.status === 401 && needsAuth && !hasErrorCode(text)) {
+  if (res.status === 401 && needsAuth && isUnauthorized(text)) {
     const refreshed = await refreshOnce();
     if (refreshed) {
       res = await doFetch(path, method, body, needsAuth);

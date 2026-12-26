@@ -20,8 +20,7 @@ import { DevReportPage } from './pages/DevReportPage';
 
 /**
  * Маршруты приложения. `createMemoryRouter` в тестах использует этот же массив.
- * Поиск и карточка машины — публичные (на моках G-1 «сделан»), вход нужен только
- * на «Хочу отчёт», покупку и мои покупки.
+ * Поиск и список отчётов требуют JWT; вход нужен также для покупок и истории.
  */
 export const appRoutes: RouteObject[] = [
   {
@@ -29,14 +28,18 @@ export const appRoutes: RouteObject[] = [
     errorElement: <ErrorScreen />,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/search', element: <SearchPage /> },
-      { path: '/cars/:carId', element: <CarPage /> },
+      { path: '/search', element: <SearchPage />, loader: requireAuthLoader },
+      { path: '/cars/:carId', element: <CarPage />, loader: requireAuthLoader },
       { path: '/cars/:carId/request', element: <CarRequestPage />, loader: requireAuthLoader },
       { path: '/login', element: <LoginPage />, loader: guestOnlyLoader },
       { path: '/checkout/:reportId', element: <CheckoutPage />, loader: requireAuthLoader },
       { path: '/purchase/success', element: <PurchaseResultPage outcome="success" />, loader: requireAuthLoader },
       { path: '/purchase/fail', element: <PurchaseResultPage outcome="fail" />, loader: requireAuthLoader },
       { path: '/purchase/cancel', element: <PurchaseResultPage outcome="cancel" />, loader: requireAuthLoader },
+      { path: '/purchase/:purchaseId/success', element: <PurchaseResultPage outcome="success" />, loader: requireAuthLoader },
+      { path: '/purchase/:purchaseId/decline', element: <PurchaseResultPage outcome="fail" />, loader: requireAuthLoader },
+      { path: '/purchase/:purchaseId/fail', element: <PurchaseResultPage outcome="fail" />, loader: requireAuthLoader },
+      { path: '/purchase/:purchaseId/cancel', element: <PurchaseResultPage outcome="cancel" />, loader: requireAuthLoader },
       { path: '/purchases', element: <PurchasesPage />, loader: requireAuthLoader },
       { path: '/sample', element: <SampleReportPage /> },
       // Юридические страницы (WEB-13)

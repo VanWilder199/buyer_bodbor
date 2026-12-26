@@ -18,7 +18,7 @@ export const mockReportPreview: ReportPreviewDto = {
   priceByn: 150000,
   publishedAt: '2026-09-12T14:00:00+03:00',
   inspector: { displayName: 'Иван', companyName: null, reportsCount: 12 },
-  summary: { stopFactorsCount: 2, badCount: 1, warnCount: 5 },
+  summary: { checkedItemsCount: 8, photosCount: 6, videosCount: 1, paintMeasurementsCount: 12, hasConclusion: true },
   purchased: false,
 };
 

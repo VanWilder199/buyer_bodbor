@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { clearSession, setTokens } from '../auth/session';
 import { makeAccessToken } from '../mocks/state';
 import { appRoutes } from '../routes';
@@ -14,7 +14,11 @@ function login() {
 }
 
 describe('Мои покупки и открытие отчёта (WEB-10)', () => {
-  beforeEach(() => login());
+  beforeEach(() => {
+    login();
+    vi.stubEnv('VITE_API_MOCKS', '1');
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
   it('гость без сессии → редирект на /login', async () => {
     clearSession();

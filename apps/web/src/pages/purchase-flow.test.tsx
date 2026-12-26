@@ -17,9 +17,11 @@ beforeEach(() => {
     expiresIn: Math.floor(Date.now() / 1000) + 3600,
   });
   setConsent('denied'); // не трогаем аналитику/Metrika в тестах
+  vi.stubEnv('VITE_API_MOCKS', '1');
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
 });
 
@@ -45,7 +47,7 @@ describe('Сквозной флоу покупки (WEB-6/7/10)', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
 
     const redirectUrl = assign.mock.calls[0]![0] as string;
-    expect(redirectUrl).toContain('/purchase/success?purchaseId=p-2');
+    expect(redirectUrl).toContain('/purchase/p-2/success');
     const pending = JSON.parse(sessionStorage.getItem('podbor.pendingPurchase')!);
     expect(pending.reportId).toBe('r-1');
   });

@@ -9,7 +9,7 @@
 export type Channel = 'SMS' | 'EMAIL';
 
 /** Статус покупки — строка в нижнем регистре, enum в Java отсутствует. */
-export type PurchaseStatus = 'pending' | 'paid' | 'failed';
+export type PurchaseStatus = 'pending' | 'paid' | 'failed' | 'requires_review';
 
 /** Статус объявления (`CarDto.listingStatus`). */
 export type ListingStatus = 'active' | 'inactive';
@@ -92,7 +92,13 @@ export interface ReportPreviewDto {
   priceByn: number;
   publishedAt: string;
   inspector: { displayName: string; companyName: string | null; reportsCount: number };
-  summary: { stopFactorsCount: number; badCount: number; warnCount: number };
+  summary: {
+    checkedItemsCount: number;
+    photosCount: number;
+    videosCount: number;
+    paintMeasurementsCount: number;
+    hasConclusion: boolean;
+  };
   purchased: boolean;
 }
 

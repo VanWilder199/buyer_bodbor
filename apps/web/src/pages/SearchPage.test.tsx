@@ -1,10 +1,16 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { setTokens } from '../auth/session';
+import { makeAccessToken } from '../mocks/state';
 import { appRoutes } from '../routes';
 import { renderWithRouter } from '../test/utils';
 
 describe('Поиск по VIN (WEB-5)', () => {
+  beforeEach(() => {
+    setTokens({ accessToken: makeAccessToken('buyer@example.com'), refreshToken: 'refresh-abc', expiresIn: Math.floor(Date.now() / 1000) + 3600 });
+  });
+
   it('главная → ввод VIN → поиск → карточка машины', async () => {
     const user = userEvent.setup();
     renderWithRouter(appRoutes, { initialEntries: ['/'] });

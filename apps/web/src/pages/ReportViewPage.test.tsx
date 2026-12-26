@@ -1,3 +1,5 @@
+import { http, HttpResponse } from 'msw';
+import { server } from '../mocks/server';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { appRoutes } from '../routes';
@@ -11,6 +13,16 @@ describe('ReportViewPage (WEB-4)', () => {
     expect(await screen.findByText('Сводка по секциям')).toBeInTheDocument();
     // токен убран из адресной строки и сохранён в sessionStorage
     expect(sessionStorage.getItem('podbor.reportToken')).toBe('r-1');
+  });
+
+  it('при ограничении запросов показывает причину и позволяет повторить запрос', async () => {
+    server.use(http.get('/api/reports/view', () =>
+      HttpResponse.json({ errorCode: 'RATE_LIMIT_EXCEEDED' }, { status: 429 }),
+    ));
+    renderWithRouter(appRoutes, { initialEntries: ['/reports/view?token=r-1'] });
+    expect(await screen.findByText(/Слишком много запросов/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByText('Ссылка недействительна')).not.toBeInTheDocument();
   });
 
   it('нет токена → «Ссылка недействительна» + CTA «Мои покупки»', async () => {

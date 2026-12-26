@@ -5,7 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { FileQuestion } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ApiError } from '@podbor/api';
 import { api } from '../api/client';
+import { apiErrorMessage } from '../api/errorMessages';
 import { ReportLoading, ReportScreen } from '../components/ReportScreen';
 import { useMediaRefetch } from '../hooks/useMediaRefetch';
 import { useNoIndex } from '../hooks/useNoIndex';
@@ -47,14 +49,19 @@ export function ReportViewPage() {
   });
 
   const handleMediaError = useMediaRefetch(['report', 'view', token]);
-  const header: ReportHeader = car ?? { carTitle: 'Отчёт об осмотре' };
+  const header: ReportHeader = car && car.carId === query.data?.carId ? car : { carTitle: 'Отчёт об осмотре' };
 
   return (
     <ReportScreen>
-      {!token || query.isError || !query.data ? (
-        <InvalidLink />
-      ) : query.isLoading ? (
+      {query.isLoading ? (
         <ReportLoading />
+      ) : query.isError && !(query.error instanceof ApiError && query.error.status === 404) ? (
+        <div className="space-y-4 py-14 text-center">
+          <p role="alert">{apiErrorMessage(query.error)}</p>
+          <Button onClick={() => void query.refetch()} loading={query.isFetching}>Повторить</Button>
+        </div>
+      ) : !token || !query.data ? (
+        <InvalidLink />
       ) : (
         <ReportView report={query.data} header={header} onMediaError={handleMediaError} />
       )}
@@ -69,7 +76,7 @@ function InvalidLink() {
       <div>
         <h1 className="text-title font-semibold">Ссылка недействительна</h1>
         <p className="mt-1 text-body text-muted-foreground">
-          Ссылка на отчёт истекла (ссылки живут 30 дней), была использована или скопирована не полностью.
+          Проверьте, что скопировали ссылку целиком. Она действует 30 дней.
         </p>
       </div>
       <Link to="/purchases" className="block w-full max-w-xs">

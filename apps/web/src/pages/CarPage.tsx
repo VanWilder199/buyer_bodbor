@@ -5,46 +5,25 @@ import { formatByn, formatDate } from '@podbor/ui/lib/format';
 import { Car as CarIcon, ExternalLink, Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import type { CarDto, ReportPreviewDto } from '@podbor/api';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { apiErrorMessage } from '../api/errorMessages';
 import { api } from '../api/client';
 
 /**
  * WEB-9: страница машины со списком отчётов (центр сценария А).
- * Карточка машины + опубликованные отчёты. На моках G-2/G-4/G-5 «сделаны»,
- * поэтому прямой заход по URL и обновление работают.
+ * При прямом переходе доступен только список отчётов. Данные машины приходят из поиска.
  */
 export function CarPage() {
   const { carId } = useParams<{ carId: string }>();
-
-  const carQuery = useQuery({
-    queryKey: ['car', carId],
-    // GET /cars/{id} — публичный (G-4/G-1 на моках).
-    queryFn: () => api.get<CarDto>(`/cars/${carId}`, { auth: false }),
-    enabled: !!carId,
-  });
+  const location = useLocation();
+  const found = (location.state as { car?: CarDto } | null)?.car;
+  const car = found?.id === carId ? found : undefined;
 
   const reportsQuery = useQuery({
     queryKey: ['reports', carId],
-    // GET /reports?carId= — публичный (G-2/G-1 на моках).
-    queryFn: () => api.get<ReportPreviewDto[]>(`/reports?carId=${encodeURIComponent(carId ?? '')}`, { auth: false }),
+    queryFn: () => api.get<ReportPreviewDto[]>(`/reports?carId=${encodeURIComponent(carId ?? '')}`),
     enabled: !!carId,
   });
-
-  if (carQuery.isLoading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-32 w-full rounded-card" />
-        <Skeleton className="h-24 w-full rounded-card" />
-        <Skeleton className="h-24 w-full rounded-card" />
-      </div>
-    );
-  }
-  if (carQuery.isError || !carQuery.data) {
-    return <ErrorNote text={apiErrorMessage(carQuery.error)} />;
-  }
-
-  const car = carQuery.data;
 
   return (
     <div className="space-y-5">
@@ -57,7 +36,7 @@ export function CarPage() {
           {apiErrorMessage(reportsQuery.error)}
         </Card>
       ) : reportsQuery.data && reportsQuery.data.length === 0 ? (
-        <EmptyState carId={carId} waitingCount={car.waitingCount} />
+        <EmptyState carId={carId} waitingCount={car?.waitingCount} />
       ) : (
         <ReportList car={car} reports={reportsQuery.data ?? []} />
       )}
@@ -69,14 +48,12 @@ export function CarPage() {
   );
 }
 
-function CarCard({ car }: { car: CarDto }) {
+function CarCard({ car }: { car?: CarDto }) {
   return (
     <Card className="space-y-2">
-      <h1 className="text-title font-semibold">
-        {car.make} {car.model}, {car.year}
-      </h1>
-      <p className="font-mono text-sm text-muted-foreground">{car.vin}</p>
-      {car.avbyListingUrl && (
+      <h1 className="text-title font-semibold">{car ? `${car.make} ${car.model}, ${car.year}` : 'Информация об автомобиле недоступна'}</h1>
+      {car && <p className="font-mono text-sm text-muted-foreground">{car.vin}</p>}
+      {car?.avbyListingUrl && (
         <a
           href={car.avbyListingUrl}
           target="_blank"
@@ -90,29 +67,30 @@ function CarCard({ car }: { car: CarDto }) {
   );
 }
 
-function ReportList({ car, reports }: { car: CarDto; reports: ReportPreviewDto[] }) {
+function ReportList({ car, reports }: { car?: CarDto; reports: ReportPreviewDto[] }) {
   return (
     <div className="space-y-3">
       <h2 className="px-1 text-heading font-semibold">Отчёты · {reports.length}</h2>
       {reports.map((report) => (
-        <Card key={report.id} className="flex items-center justify-between gap-3">
+        <Card key={report.id} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="font-medium">{report.inspector.displayName}</p>
             <p className="text-sm text-muted-foreground">
               {formatDate(report.publishedAt)}
               {report.inspector.companyName ? ` · ${report.inspector.companyName}` : ''}
             </p>
-            {report.summary.stopFactorsCount > 0 && (
-              <p className="text-sm font-medium text-bad">Остановочных факторов: {report.summary.stopFactorsCount}</p>
-            )}
+            <p className="text-sm text-muted-foreground">
+              Проверено пунктов: {report.summary.checkedItemsCount} · фото: {report.summary.photosCount} · видео: {report.summary.videosCount} · замеров: {report.summary.paintMeasurementsCount}
+              {report.summary.hasConclusion ? ' · есть заключение' : ''}
+            </p>
           </div>
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 items-center justify-between gap-3">
             <span className="font-semibold">{formatByn(report.priceByn)}</span>
             {report.purchased ? (
               // без purchaseId в тизере ведём в список покупок (id отчёта ≠ id покупки)
               <Link to="/purchases">
                 <Button size="sm" variant="secondary">
-                  Открыть
+                  Куплено
                 </Button>
               </Link>
             ) : (
@@ -151,17 +129,6 @@ function ReportListLoading() {
       <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
       <Skeleton className="h-24 w-full rounded-card" />
       <Skeleton className="h-24 w-full rounded-card" />
-    </div>
-  );
-}
-
-function ErrorNote({ text }: { text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-14 text-center">
-      <p className="text-body text-muted-foreground">{text}</p>
-      <Link to="/">
-        <Button variant="secondary">На главную</Button>
-      </Link>
     </div>
   );
 }

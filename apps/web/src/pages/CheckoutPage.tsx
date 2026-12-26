@@ -45,11 +45,11 @@ export function CheckoutPage() {
 
   // Запоминаем машину в sessionStorage — экран отчёта (WEB-4) покажет её в шапке до G-10.
   useEffect(() => {
-    if (car) saveReportCar({ carTitle: `${car.make} ${car.model}, ${car.year}`, carSubtitle: car.vin });
+    if (car) saveReportCar({ carId: car.id, carTitle: `${car.make} ${car.model}, ${car.year}`, carSubtitle: car.vin });
   }, [car]);
 
   // Данные отчёта пришли из карточки машины (Link state). Прямой заход без state — просим выбрать заново.
-  if (!car || !report) {
+  if (!report) {
     return (
       <div className="flex flex-col items-center gap-3 py-14 text-center">
         <AlertTriangle className="size-10 text-muted-foreground" aria-hidden />
@@ -65,19 +65,21 @@ export function CheckoutPage() {
 
   const alreadyExists =
     purchaseMutation.isError && purchaseMutation.error instanceof ApiError && purchaseMutation.error.errorCode === 'PURCHASE_ALREADY_EXISTS';
-  const existing = existingQuery.data?.find((p) => p.reportId === reportId);
+  const existing = existingQuery.data?.find((p) => p.reportId === reportId && p.status !== 'failed');
 
   if (alreadyExists && existing) {
     return (
       <Card className="space-y-4 py-6 text-center">
         <ShieldCheck className="mx-auto size-10 text-ok" aria-hidden />
         <h1 className="text-title font-semibold">
-          {existing.status === 'paid' ? 'Вы уже купили этот отчёт' : 'Предыдущая оплата ещё не завершена'}
+          {existing.status === 'paid' ? 'Вы уже купили этот отчёт' : existing.status === 'requires_review' ? 'Платёж проверяется' : 'Предыдущая оплата ещё не завершена'}
         </h1>
         <p className="text-body text-muted-foreground">
           {existing.status === 'paid'
-            ? 'Откройте отчёт из «Моих покупок».'
-            : 'Если вы отменили оплату, повторить можно будет примерно через час.'}
+            ? (email ? 'Ссылка отправлена на email.' : 'Email не указан — ссылка на отчёт не отправлялась.')
+            : existing.status === 'requires_review'
+              ? 'Мы проверяем статус платежа. Повторно оплачивать не нужно.'
+              : 'Если вы отменили оплату, повторить можно будет примерно через час.'}
         </p>
         <Link to="/purchases" className="block">
           <Button block>Мои покупки</Button>
@@ -92,9 +94,9 @@ export function CheckoutPage() {
         <h1 className="text-title font-semibold">Подтверждение покупки</h1>
         <div className="text-body">
           <p className="font-medium">
-            {car.make} {car.model}, {car.year}
+            {car ? `${car.make} ${car.model}, ${car.year}` : 'Отчёт об осмотре автомобиля'}
           </p>
-          <p className="text-muted-foreground">{car.vin}</p>
+          {car && <p className="text-muted-foreground">{car.vin}</p>}
         </div>
         <div className="flex items-center justify-between border-t border-border pt-3">
           <span className="text-muted-foreground">Отчёт {report.inspector.displayName}</span>
@@ -104,7 +106,7 @@ export function CheckoutPage() {
 
       {!email && (
         <div className="rounded-control bg-warn-soft px-4 py-3 text-sm text-warn">
-          Email не указан — ссылка на отчёт придёт только в «Мои покупки».
+          Без email вы не получите ссылку на отчёт. Перед оплатой войдите по email.
         </div>
       )}
 
@@ -112,7 +114,7 @@ export function CheckoutPage() {
         <div className="rounded-control bg-bad-soft px-4 py-3 text-sm text-bad">{apiErrorMessage(purchaseMutation.error)}</div>
       )}
 
-      <Button block size="lg" onClick={() => purchaseMutation.mutate()} loading={purchaseMutation.isPending}>
+      <Button block size="lg" disabled={alreadyExists} onClick={() => purchaseMutation.mutate()} loading={purchaseMutation.isPending}>
         {purchaseMutation.isPending ? '' : 'Оплатить'}
       </Button>
       <p className="text-center text-caption text-muted-foreground">

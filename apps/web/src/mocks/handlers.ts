@@ -17,6 +17,13 @@ function checkFailOnce(method: string, path: string) {
   );
 }
 
+function requireBuyer(request: Request) {
+  if (!request.headers.get('authorization')?.startsWith('Bearer ')) {
+    return HttpResponse.json({ status: 401, errorCode: 'UNAUTHORIZED' }, { status: 401 });
+  }
+  return null;
+}
+
 function authBody(email?: string | null): AuthResponse {
   return {
     accessToken: makeAccessToken(email),
@@ -71,20 +78,22 @@ export const handlers = [
 
   // --- cars ---
   http.get(`${base}/cars/search`, ({ request }) => {
+    const unauthorized = requireBuyer(request);
+    if (unauthorized) return unauthorized;
     const fail = checkFailOnce('GET', '/cars/search');
     if (fail) return fail;
     const url = new URL(request.url);
     const vin = (url.searchParams.get('vin') ?? '').trim().toUpperCase();
     const s = getMockState();
     const car = s.cars.find((c) => c.vin === vin);
-    if (!car) return HttpResponse.json({ status: 404, errorCode: 'CAR_NOT_FOUND' }, { status: 404 });
+    if (!car) return HttpResponse.json({ status: 404, errorCode: 'NOT_FOUND' }, { status: 404 });
     return HttpResponse.json(car);
   }),
 
   http.get(`${base}/cars/:carId`, ({ params }) => {
     const s = getMockState();
     const car = s.cars.find((c) => c.id === params.carId);
-    if (!car) return HttpResponse.json({ status: 404, errorCode: 'CAR_NOT_FOUND' }, { status: 404 });
+    if (!car) return HttpResponse.json({ status: 404, errorCode: 'NOT_FOUND' }, { status: 404 });
     return HttpResponse.json(car);
   }),
 
@@ -105,7 +114,7 @@ export const handlers = [
       return HttpResponse.json({ status: 400, errorCode: 'BAD_REQUEST', errors: ['email: must be a well-formed email address'] }, { status: 400 });
     }
     if (!s.cars.some((c) => c.id === params.carId)) {
-      return HttpResponse.json({ status: 404, errorCode: 'CAR_NOT_FOUND' }, { status: 404 });
+      return HttpResponse.json({ status: 404, errorCode: 'NOT_FOUND' }, { status: 404 });
     }
     const response: CreateReportResponseDto = { requestId: 42, waitingCount: 7, alreadyRequested: false };
     return HttpResponse.json(response);
@@ -113,6 +122,8 @@ export const handlers = [
 
   // --- reports ---
   http.get(`${base}/reports`, ({ request }) => {
+    const unauthorized = requireBuyer(request);
+    if (unauthorized) return unauthorized;
     const url = new URL(request.url);
     const carId = url.searchParams.get('carId');
     const s = getMockState();
@@ -138,9 +149,12 @@ export const handlers = [
     if (!body.reportId) {
       return HttpResponse.json({ status: 400, errorCode: 'BAD_REQUEST' }, { status: 400 });
     }
+    const state = getMockState();
+    const sample = state.purchases[0];
+    if (sample) state.purchases = [{ ...sample, id: 'p-2', reportId: body.reportId }, ...state.purchases.filter((p) => p.id !== 'p-2')];
     const response: InitiatePurchaseResponse = {
       purchaseId: 'p-2',
-      redirectUrl: `${new URL(request.url).origin}/purchase/success?purchaseId=p-2`,
+      redirectUrl: `${new URL(request.url).origin}/purchase/p-2/success`,
     };
     return HttpResponse.json(response);
   }),

@@ -4,7 +4,7 @@ import { Loader2, ShieldCheck, XCircle } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PurchaseDtoEnriched } from '@podbor/api';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useSession } from '../auth/useSession';
 
@@ -31,19 +31,21 @@ function readPending(): PendingPurchase | null {
 /** WEB-7: возврат с bePaid. `success` опрашивает статус, `fail`/`cancel` — нет. */
 export function PurchaseResultPage({ outcome }: { outcome: Outcome }) {
   const [searchParams] = useSearchParams();
+  const { purchaseId: routePurchaseId } = useParams<{ purchaseId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { email } = useSession();
 
   const pending = useMemo(readPending, []);
-  const purchaseId = searchParams.get('purchaseId') ?? pending?.purchaseId;
-  const reportId = pending?.reportId;
+  const purchaseId = routePurchaseId ?? searchParams.get('purchaseId') ?? pending?.purchaseId;
+  const reportId = pending && pending.purchaseId === purchaseId ? pending.reportId : undefined;
 
   const [paid, setPaid] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [requiresReview, setRequiresReview] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
 
-  const settled = outcome !== 'success' || paid || failed || timedOut;
+  const settled = outcome !== 'success' || paid || failed || requiresReview || timedOut;
 
   const purchasesQuery = useQuery({
     queryKey: ['purchases', 'result', purchaseId],
@@ -59,12 +61,15 @@ export function PurchaseResultPage({ outcome }: { outcome: Outcome }) {
     const p = data?.find((x) => x.id === purchaseId);
     if (p?.status === 'paid') {
       setPaid(true);
-      sessionStorage.removeItem('podbor.pendingPurchase');
+      if (pending?.purchaseId === purchaseId) sessionStorage.removeItem('podbor.pendingPurchase');
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
     } else if (p?.status === 'failed') {
       setFailed(true);
+    } else if (p?.status === 'requires_review') {
+      setRequiresReview(true);
+      if (pending?.purchaseId === purchaseId) sessionStorage.removeItem('podbor.pendingPurchase');
     }
-  }, [purchasesQuery.data, purchaseId, outcome, queryClient]);
+  }, [purchasesQuery.data, purchaseId, outcome, queryClient, pending]);
 
   useEffect(() => {
     if (outcome !== 'success') return;
@@ -89,8 +94,8 @@ export function PurchaseResultPage({ outcome }: { outcome: Outcome }) {
           <h1 className="text-title font-semibold">Оплачено</h1>
           <p className="max-w-sm text-body text-muted-foreground">
             {email
-              ? 'Ссылка на отчёт также отправлена на email.'
-              : 'Email не указан — откройте отчёт из «Моих покупок».'}
+              ? 'Проверьте почту. Ссылка на отчёт придёт на email.'
+              : 'Email не указан. Обратитесь в поддержку за доступом к отчёту.'}
           </p>
           <Link to="/purchases" className="block">
             <Button block>Мои покупки</Button>
@@ -118,11 +123,24 @@ export function PurchaseResultPage({ outcome }: { outcome: Outcome }) {
         />
       );
     }
+    if (requiresReview) {
+      return (
+        <ResultCard
+          title="Проверяем платёж"
+          text="Статус платежа уточняется. Повторно оплачивать не нужно — результат появится в «Моих покупках»."
+          actions={
+            <Link to="/purchases" className="block">
+              <Button block>Мои покупки</Button>
+            </Link>
+          }
+        />
+      );
+    }
     if (timedOut) {
       return (
         <ResultCard
           title="Платёж обрабатывается"
-          text="Мы пришлём письмо, как только оплата подтвердится. Статус всегда есть в «Моих покупках»."
+          text="Следите за статусом в «Моих покупках»."
           actions={
             <Link to="/purchases" className="block">
               <Button block>Мои покупки</Button>

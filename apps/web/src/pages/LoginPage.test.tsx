@@ -48,7 +48,8 @@ describe('LoginPage (WEB-3)', () => {
     await screen.findByText('Введите код');
 
     await user.type(await screen.findByRole('textbox'), '042817');
-    // Успешный вход → редирект на /cars/c-1 (карточка машины)
-    expect(await screen.findByText(/Volkswagen Passat, 2017/)).toBeInTheDocument();
+    // Успешный вход → карточка по id; GET /cars/{id} пока отсутствует.
+    expect(await screen.findByText('Информация об автомобиле недоступна')).toBeInTheDocument();
+    expect(await screen.findByText('Отчёты · 1')).toBeInTheDocument();
   });
 });

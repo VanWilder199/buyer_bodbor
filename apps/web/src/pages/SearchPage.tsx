@@ -3,6 +3,7 @@ import { Skeleton } from '@podbor/ui/components/ui/skeleton';
 import { Car as CarIcon, Search } from 'lucide-react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import type { CarDto } from '@podbor/api';
+import { ApiError } from '@podbor/api';
 import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiErrorMessage } from '../api/errorMessages';
@@ -23,21 +24,20 @@ export function SearchPage() {
 
   const carQuery = useQuery({
     queryKey: ['car', 'search', vin],
-    // GET /cars/search — публичный (G-1 сделан на моках).
-    queryFn: () => api.get<CarDto>(`/cars/search?vin=${encodeURIComponent(vin)}`, { auth: false }),
+    queryFn: () => api.get<CarDto>(`/cars/search?vin=${encodeURIComponent(vin)}`),
     enabled: kind === 'vin' && isValidVin(vin),
     // Поиск — пользовательское действие: 404/ошибку показываем сразу, без ретраев.
     retry: false,
   });
 
-  // URL av.by: нужно залогиниться (POST /cars/resolve закрыт JWT) → resolve → карточка машины.
+  // URL av.by разрешается только на моках; реальный resolve endpoint пока отсутствует.
   const resolveMutation = useMutation({
     mutationFn: (target: string) => api.post<CarDto>('/cars/resolve', { url: target }),
-    onSuccess: (car) => navigate(`/cars/${car.id}`),
+    onSuccess: (car) => navigate(`/cars/${car.id}`, { state: { car } }),
   });
 
   useEffect(() => {
-    if (kind !== 'url' || !url) return;
+    if (kind !== 'url' || !url || import.meta.env.VITE_API_MOCKS !== '1') return;
     if (!loggedIn) {
       const next = encodeURIComponent(`/search?q=${encodeURIComponent(q)}`);
       navigate(`/login?next=${next}`);
@@ -47,9 +47,9 @@ export function SearchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, url, loggedIn]);
 
-  // Найдена машина → на её страницу (данные подтянет CarPage через GET /cars/:id).
+  // Передаём найденную машину: публичного GET /cars/:id пока нет.
   useEffect(() => {
-    if (carQuery.data) navigate(`/cars/${carQuery.data.id}`, { replace: true });
+    if (carQuery.data) navigate(`/cars/${carQuery.data.id}`, { replace: true, state: { car: carQuery.data } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carQuery.data]);
 
@@ -74,6 +74,9 @@ export function SearchPage() {
       return <EmptyNote text="Для поиска по ссылке нужно войти. Перенаправляем…" />;
     }
     if (resolveMutation.isPending) return <LoadingRows />;
+    if (import.meta.env.VITE_API_MOCKS !== '1') {
+      return <EmptyNote text="Поиск по ссылке пока недоступен. Используйте VIN автомобиля." />;
+    }
     if (resolveMutation.isError) {
       return <EmptyNote text={apiErrorMessage(resolveMutation.error)} />;
     }
@@ -83,12 +86,15 @@ export function SearchPage() {
   // VIN
   if (carQuery.isLoading) return <LoadingRows />;
   if (carQuery.isError) {
+    if (!(carQuery.error instanceof ApiError) || carQuery.error.status !== 404) {
+      return <EmptyNote text={apiErrorMessage(carQuery.error)} />;
+    }
     return (
       <div className="flex flex-col items-center gap-3 py-14 text-center">
         <CarIcon className="size-10 text-muted-foreground" aria-hidden />
         <p className="text-body text-muted-foreground">Отчётов по этой машине пока нет.</p>
         <p className="max-w-sm text-sm text-muted-foreground">
-          Если у вас есть ссылка на объявление av.by — вставьте её в поиск, чтобы оставить заявку.
+          Проверьте VIN автомобиля или повторите поиск позже.
         </p>
         <Link to="/">
           <Button variant="secondary">На главную</Button>

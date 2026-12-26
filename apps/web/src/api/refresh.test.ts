@@ -44,11 +44,11 @@ describe('single-flight refresh (WEB-3)', () => {
     expect(getAccessToken()).not.toBeNull();
   });
 
-  it('INVALID_REFRESH_TOKEN → session cleared', async () => {
+  it.each(['INVALID_REFRESH_TOKEN', 'REFRESH_TOKEN_REVOKED'])('%s → session cleared', async (errorCode) => {
     expiredSession();
     server.use(
       http.post('/api/auth/refresh', () =>
-        HttpResponse.json({ status: 401, errorCode: 'INVALID_REFRESH_TOKEN' }, { status: 401 }),
+        HttpResponse.json({ status: 401, errorCode }, { status: 401 }),
       ),
     );
 
@@ -56,8 +56,8 @@ describe('single-flight refresh (WEB-3)', () => {
     expect(hasStoredRefresh()).toBe(false);
   });
 
-  it('401 without errorCode on a real request → refresh once, then succeed', async () => {
-    // access в памяти свежий, но сервер отклонит первый запрос «фильтром» (пустое тело 401)
+  it.each([null, 'UNAUTHORIZED'])('401 with errorCode %s → refresh once, then succeed', async (errorCode) => {
+    // access в памяти свежий, но сервер отклонит первый запрос фильтром Security
     setTokens({
       accessToken: makeJwt({ sub: 'buyer-1', role: 'BUYER', exp: future }),
       refreshToken: 'refresh-abc',
@@ -77,7 +77,9 @@ describe('single-flight refresh (WEB-3)', () => {
       http.get('/api/purchases', ({ request }) => {
         if (firstPurchase && !request.headers.get('authorization')?.includes('refresh-2')) {
           firstPurchase = false;
-          return new HttpResponse(null, { status: 401 }); // как Security-фильтр
+          return errorCode
+            ? HttpResponse.json({ status: 401, errorCode }, { status: 401 })
+            : new HttpResponse(null, { status: 401 });
         }
         return HttpResponse.json([]);
       }),

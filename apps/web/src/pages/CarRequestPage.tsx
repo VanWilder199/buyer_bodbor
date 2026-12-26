@@ -23,7 +23,7 @@ type FormValues = z.infer<typeof schema>;
 export function CarRequestPage() {
   const { carId } = useParams<{ carId: string }>();
   const { email } = useSession();
-  const [done, setDone] = useState<CreateReportResponseDto | null>(null);
+  const [done, setDone] = useState<number | CreateReportResponseDto | null>(null);
 
   const {
     register,
@@ -36,7 +36,7 @@ export function CarRequestPage() {
   });
 
   const mutation = useMutation({
-    mutationFn: (values: FormValues) => api.post<CreateReportResponseDto>(`/cars/${carId}`, values),
+    mutationFn: (values: FormValues) => api.post<number | CreateReportResponseDto>(`/cars/${carId}`, values),
     onSuccess: setDone,
     onError: (error) => {
       if (error instanceof ApiError) {
@@ -46,14 +46,14 @@ export function CarRequestPage() {
     },
   });
 
-  if (done) {
+  if (done !== null) {
     return (
       <Card className="flex flex-col items-center gap-3 py-8 text-center">
         <CheckCircle2 className="size-10 text-ok" aria-hidden />
         <h1 className="text-title font-semibold">Заявка отправлена</h1>
         <p className="max-w-sm text-body text-muted-foreground">
           Мы сообщим на email, когда появится отчёт.
-          {done.waitingCount > 0 && ` Сейчас его ждут ещё ${done.waitingCount} ${plural(done.waitingCount)}.`}
+          {typeof done !== 'number' && done.waitingCount > 0 && ` Сейчас его ждут ещё ${done.waitingCount} ${plural(done.waitingCount)}.`}
         </p>
         <Link to="/">
           <Button variant="secondary">На главную</Button>

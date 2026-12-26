@@ -20,6 +20,7 @@ export function clearReportToken(): void {
 }
 
 export interface ReportCar {
+  carId: string;
   carTitle: string;
   carSubtitle?: string;
 }

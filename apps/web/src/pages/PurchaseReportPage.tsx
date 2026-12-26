@@ -4,7 +4,7 @@ import type { ReportHeader, ReportViewData } from '@podbor/ui';
 import { formatDate } from '@podbor/ui/lib/format';
 import { useQuery } from '@tanstack/react-query';
 import { FileQuestion } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import type { PurchaseDtoEnriched } from '@podbor/api';
 import { api } from '../api/client';
 import { apiErrorMessage } from '../api/errorMessages';
@@ -20,6 +20,12 @@ const REPORT_STALE_MS = 50 * 60_000;
  * Требует входа. Шапка отчёта собирается из обогащённого `PurchaseDto` (G-6), до G-10.
  */
 export function PurchaseReportPage() {
+  // Открытие покупки без письма появится в B-32.
+  if (import.meta.env.VITE_API_MOCKS !== '1') return <Navigate to="/purchases" replace />;
+  return <PurchasedReport />;
+}
+
+function PurchasedReport() {
   const { purchaseId } = useParams<{ purchaseId: string }>();
   useNoIndex();
 
